@@ -1,0 +1,17 @@
+# WebAuthn NFC Mock Flow
+
+Static frontend (`index.html`) paired with a zero-dependency Node.js mock FIDO server (`server.js`) to test mobile WebAuthn NFC prompts (`transports: ['nfc']`), a 15-second countdown timeout, and `/begin` → `/complete` logging.
+
+## Run Locally
+
+```bash
+node server.js
+```
+
+Open `http://localhost:8080` on your PC, or expose port `8080` over HTTPS (e.g. `ngrok http 8080`) to test on a mobile browser.
+
+## Endpoints
+
+- `GET /` — Serves `index.html` with a single **Begin** button, 15.0s countdown timer, and live flow log panel.
+- `POST /api/fido/begin` — Generates a random 32-byte base64url `challenge`, `sessionId`, `rpId`, `timeout: 15000`, and `allowCredentials` (`transports: ['nfc']`).
+- `POST /api/fido/complete` — Records the WebAuthn result (`success`, `timeout`, or `error`) and returns a JSON summary.
