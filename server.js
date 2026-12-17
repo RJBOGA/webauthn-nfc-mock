@@ -4,8 +4,12 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PORT = 8080;
-const INDEX_PATH = path.join(__dirname, 'index.html');
 const TIMEOUT_MS = 15000;
+const STATIC_FILES = {
+  '/': { file: path.join(__dirname, 'index.html'), type: 'text/html; charset=utf-8' },
+  '/index.html': { file: path.join(__dirname, 'index.html'), type: 'text/html; charset=utf-8' },
+  '/app.js': { file: path.join(__dirname, 'app.js'), type: 'application/javascript; charset=utf-8' },
+};
 
 // In-memory store of active/completed mock FIDO challenges
 const sessions = new Map();
@@ -52,18 +56,19 @@ function readJsonBody(req) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
-  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-    fs.readFile(INDEX_PATH, 'utf8', (err, html) => {
+  const staticAsset = req.method === 'GET' ? STATIC_FILES[url.pathname] : null;
+  if (staticAsset) {
+    fs.readFile(staticAsset.file, 'utf8', (err, content) => {
       if (err) {
         res.writeHead(500, { 'Content-Type': 'text/plain' });
-        res.end('Failed to load index.html');
+        res.end(`Failed to load ${path.basename(staticAsset.file)}`);
         return;
       }
       res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Type': staticAsset.type,
         'Cache-Control': 'no-store',
       });
-      res.end(html);
+      res.end(content);
     });
     return;
   }
