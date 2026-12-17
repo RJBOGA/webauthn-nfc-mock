@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const WebAuthnHelper = require('./webauthn.js');
 
 const PORT = 8080;
 const TIMEOUT_MS = 15000;
@@ -82,43 +83,68 @@ const server = http.createServer(async (req, res) => {
       body = {};
     }
     const attempt = Number(body.attempt) || 1;
+    const action = body.action === 'authenticate' ? 'authenticate' : 'register';
     const sessionId = crypto.randomUUID();
     const challenge = toBase64Url(crypto.randomBytes(32));
-    const mockCredentialId = toBase64Url(crypto.randomBytes(32));
     const hostHeader = (req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim();
     const rpId = hostHeader.split(':')[0];
 
-    const sessionRecord = {
+    const publicKeyOptions =
+      action === 'register'
+        ? {
+            challenge,
+            rp: { name: 'WebAuthn NFC Mock', id: rpId },
+            user: {
+              id: toBase64Url(crypto.randomBytes(16)),
+              name: 'arculus-probe@example.com',
+              displayName: 'Arculus Probe',
+            },
+            pubKeyCredParams: [
+              { type: 'public-key', alg: -7 },
+              { type: 'public-key', alg: -257 },
+            ],
+            authenticatorSelection: {
+              authenticatorAttachment: 'cross-platform',
+              userVerification: 'discouraged',
+              residentKey: 'discouraged',
+            },
+            attestation: 'direct',
+            timeout: TIMEOUT_MS,
+          }
+        : {
+            challenge,
+            rpId,
+            timeout: TIMEOUT_MS,
+            userVerification: 'discouraged',
+            hints: ['security-key'],
+            allowCredentials: [
+              {
+                type: 'public-key',
+                id: toBase64Url(crypto.randomBytes(32)),
+                transports: ['nfc'],
+              },
+            ],
+          };
+
+    sessions.set(sessionId, {
       sessionId,
       attempt,
+      action,
       challenge,
       rpId,
       createdAt: new Date().toISOString(),
       expiresAt: Date.now() + TIMEOUT_MS,
       status: 'pending',
-    };
-    sessions.set(sessionId, sessionRecord);
+    });
 
-    console.log(`[BEGIN] attempt=${attempt} session=${sessionId} rpId=${rpId} challenge=${challenge}`);
+    console.log(`[BEGIN] action=${action} attempt=${attempt} session=${sessionId} rpId=${rpId} challenge=${challenge}`);
 
     sendJson(res, 200, {
       sessionId,
+      action,
       attempt,
       timeoutMs: TIMEOUT_MS,
-      publicKeyOptions: {
-        challenge,
-        rpId,
-        timeout: TIMEOUT_MS,
-        userVerification: 'discouraged',
-        hints: ['security-key'],
-        allowCredentials: [
-          {
-            type: 'public-key',
-            id: mockCredentialId,
-            transports: ['nfc'],
-          },
-        ],
-      },
+      publicKeyOptions,
     });
     return;
   }
@@ -138,29 +164,73 @@ const server = http.createServer(async (req, res) => {
       }
 
       const expired = Date.now() > session.expiresAt;
-      session.status = payload.status || (expired ? 'timeout' : 'failed');
+      let hardwareInfo = null;
+      let clientChallengeMatched = null;
+
+      if (payload.response && payload.response.clientDataJSON) {
+        try {
+          const clientData = JSON.parse(
+            Buffer.from(WebAuthnHelper.fromBase64Url(payload.response.clientDataJSON)).toString('utf8')
+          );
+          clientChallengeMatched = clientData.challenge === session.challenge;
+        } catch (_) {
+          clientChallengeMatched = false;
+        }
+      }
+
+      if (payload.response && payload.response.attestationObject) {
+        try {
+          const parsed = WebAuthnHelper.parseAttestationObject(payload.response.attestationObject);
+          hardwareInfo = {
+            ...parsed,
+            transports: payload.response.transports || [],
+            credentialId: payload.credentialId || null,
+          };
+        } catch (parseErr) {
+          hardwareInfo = { parseError: parseErr.message };
+        }
+      }
+
+      // Even when a real card responds to registration, mock server logs hardware identification
+      // while marking challenge/signature validation as failed/unverified (no real FIDO root validation).
+      const hasHardwareTap = Boolean(hardwareInfo && !hardwareInfo.parseError);
+      const outcome = hasHardwareTap
+        ? 'hardware_detected_mock_failed'
+        : payload.status || (expired ? 'timeout' : 'error');
+
+      session.status = outcome;
       session.completedAt = new Date().toISOString();
       session.clientOutcome = payload;
+      session.hardwareInfo = hardwareInfo;
 
-      console.log(
-        `[COMPLETE] attempt=${session.attempt} session=${session.sessionId} status=${session.status} elapsedMs=${payload.elapsedMs ?? 'n/a'} error=${payload.errorName || 'none'}`
-      );
+      if (hasHardwareTap) {
+        console.log(
+          `[HARDWARE_DETECTED] session=${session.sessionId} aaguid=${hardwareInfo.aaguid} nonZero=${hardwareInfo.aaguidNonZero} fmt=${hardwareInfo.fmt} transports=${JSON.stringify(hardwareInfo.transports)} vendorCert=${hardwareInfo.hasVendorCert} challengeMatched=${clientChallengeMatched} (mock validation marked failed)`
+        );
+      } else {
+        console.log(
+          `[COMPLETE] action=${session.action} attempt=${session.attempt} session=${session.sessionId} status=${outcome} elapsedMs=${payload.elapsedMs ?? 'n/a'} error=${payload.errorName || 'none'}`
+        );
+      }
 
       sendJson(res, 200, {
-        ok: session.status === 'success',
+        ok: false,
+        hardwareTapDetected: hasHardwareTap,
+        mockValidationPassed: false,
+        clientChallengeMatched,
         sessionId: session.sessionId,
+        action: session.action,
         attempt: session.attempt,
-        outcome: session.status,
+        outcome,
         serverTimedOut: expired,
         elapsedMs: payload.elapsedMs ?? null,
+        hardwareInfo,
         errorName: payload.errorName || null,
         errorMessage: payload.errorMessage || null,
-        credentialId: payload.credentialId || null,
         completedAt: session.completedAt,
-        message:
-          session.status === 'success'
-            ? 'Mock FIDO server received credential assertion.'
-            : `Mock FIDO server recorded ${session.status} (${payload.errorName || 'no card read'}).`,
+        message: hasHardwareTap
+          ? `Hardware WebAuthn tap detected (AAGUID: ${hardwareInfo.aaguid || 'none'}, fmt: ${hardwareInfo.fmt}), logged as mock-failed.`
+          : `Mock FIDO server recorded ${outcome} (${payload.errorName || 'no card read'}).`,
       });
     } catch (err) {
       sendJson(res, 400, { ok: false, outcome: 'bad_request', message: err.message });

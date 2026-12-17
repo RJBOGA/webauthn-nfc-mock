@@ -1,4 +1,5 @@
 const beginBtn = document.getElementById('beginBtn');
+const flowModeEl = document.getElementById('flowMode');
 const timerEl = document.getElementById('timer');
 const statusEl = document.getElementById('status');
 const logList = document.getElementById('logList');
@@ -45,14 +46,16 @@ beginBtn.addEventListener('click', async () => {
 
   currentAttempt += 1;
   const attempt = currentAttempt;
+  const action = flowModeEl.value;
 
   beginBtn.disabled = true;
+  flowModeEl.disabled = true;
   timerEl.classList.remove('warn');
   timerEl.textContent = '15.0s';
-  statusEl.textContent = `Attempt ${attempt}/${MAX_ATTEMPTS}: Requesting challenge from mock backend...`;
+  statusEl.textContent = `Attempt ${attempt}/${MAX_ATTEMPTS}: Requesting ${action} challenge...`;
   addLog(
     'UI',
-    `${attempt === 1 ? 'Begin' : 'Retry'} clicked (Attempt ${attempt}/${MAX_ATTEMPTS}) -> sending POST /api/fido/begin`
+    `${attempt === 1 ? 'Begin' : 'Retry'} clicked (action=${action}, attempt=${attempt}/${MAX_ATTEMPTS}) -> POST /api/fido/begin`
   );
 
   let sessionId = null;
@@ -63,7 +66,7 @@ beginBtn.addEventListener('click', async () => {
     const beginRes = await fetch('/api/fido/begin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'authenticate', attempt }),
+      body: JSON.stringify({ action, attempt }),
     });
 
     if (!beginRes.ok) {
@@ -77,7 +80,7 @@ beginBtn.addEventListener('click', async () => {
 
     addLog(
       'BEGIN',
-      `attempt=${attempt}/${MAX_ATTEMPTS} | sessionId=${sessionId} | rpId=${opts.rpId} | challenge=${opts.challenge}`,
+      `action=${action} | attempt=${attempt}/${MAX_ATTEMPTS} | sessionId=${sessionId} | challenge=${opts.challenge}`,
       'ok'
     );
 
@@ -105,24 +108,46 @@ beginBtn.addEventListener('click', async () => {
     }, 100);
 
     statusEl.textContent = `Attempt ${attempt}/${MAX_ATTEMPTS}: Tap your NFC card now (15s)...`;
-    addLog('WEBAUTHN', "Calling WebAuthnHelper.getAssertion() with transports: ['nfc']");
+    addLog(
+      'WEBAUTHN',
+      action === 'register'
+        ? "Calling WebAuthnHelper.createCredential() (attestation: 'direct', cross-platform)"
+        : "Calling WebAuthnHelper.getAssertion() with transports: ['nfc']"
+    );
 
     let completePayload;
     try {
-      const assertion = await WebAuthnHelper.getAssertion(opts, {
-        signal: controller.signal,
-      });
+      const credential =
+        action === 'register'
+          ? await WebAuthnHelper.createCredential(opts, { signal: controller.signal })
+          : await WebAuthnHelper.getAssertion(opts, { signal: controller.signal });
 
       const elapsedMs = Date.now() - startTime;
-      addLog('WEBAUTHN', `Credential returned in ${elapsedMs}ms (id=${assertion.id})`, 'ok');
+      addLog('WEBAUTHN', `Card responded in ${elapsedMs}ms (id=${credential.id})`, 'ok');
+
+      if (credential.response && credential.response.attestationObject) {
+        try {
+          const parsed = WebAuthnHelper.parseAttestationObject(
+            credential.response.attestationObject
+          );
+          const transports = credential.response.transports || [];
+          addLog(
+            'HARDWARE',
+            `WebAuthn NFC ceremony performed! AAGUID=${parsed.aaguid} (nonZero=${parsed.aaguidNonZero}) | fmt=${parsed.fmt} | transports=${JSON.stringify(transports)} | vendorCert=${parsed.hasVendorCert} | UP=${parsed.flags.userPresent} AT=${parsed.flags.attestedCredentialData}`,
+            'ok'
+          );
+        } catch (parseErr) {
+          addLog('HARDWARE', `Could not parse attestationObject: ${parseErr.message}`, 'warn');
+        }
+      }
 
       completePayload = {
         sessionId,
-        status: 'success',
+        status: 'hardware_response',
         elapsedMs,
-        credentialId: assertion.id,
-        rawId: assertion.rawId,
-        response: assertion.response,
+        credentialId: credential.id,
+        rawId: credential.rawId,
+        response: credential.response,
       };
     } catch (err) {
       const elapsedMs = Date.now() - startTime;
@@ -162,13 +187,18 @@ beginBtn.addEventListener('click', async () => {
     addLog(
       'BACKEND',
       `Response (${completeRes.status}): ${JSON.stringify(completeData)}`,
-      completeData.ok ? 'ok' : 'warn'
+      completeData.hardwareTapDetected ? 'ok' : 'warn'
     );
 
-    if (completeData.ok) {
+    if (completeData.hardwareTapDetected) {
       currentAttempt = 0;
       beginBtn.textContent = 'Begin';
       statusEl.textContent = completeData.message;
+      addLog(
+        'FLOW',
+        'Real WebAuthn card interaction logged (mock validation marked failed as expected).',
+        'warn'
+      );
     } else if (attempt < MAX_ATTEMPTS) {
       beginBtn.textContent = 'Retry';
       statusEl.textContent = `Attempt ${attempt}/${MAX_ATTEMPTS} ${completeData.outcome}. Tap Retry for a second chance.`;
@@ -194,5 +224,6 @@ beginBtn.addEventListener('click', async () => {
     }
   } finally {
     beginBtn.disabled = false;
+    flowModeEl.disabled = false;
   }
 });

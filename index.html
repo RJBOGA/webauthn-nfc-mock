@@ -30,6 +30,23 @@
       border-radius: 1rem;
       padding: 2rem 1.5rem;
     }
+    .mode-row {
+      margin-bottom: 1.1rem;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+    .mode-row select {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 0.5rem;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.85rem;
+    }
     button {
       padding: 1rem 2.5rem;
       font-size: 1.125rem;
@@ -123,6 +140,13 @@
 </head>
 <body>
   <main class="card">
+    <div class="mode-row">
+      <label for="flowMode">Mode:</label>
+      <select id="flowMode">
+        <option value="register" selected>Register / Identify Card (create &rarr; AAGUID)</option>
+        <option value="authenticate">Authenticate (get &rarr; NFC hint)</option>
+      </select>
+    </div>
     <button id="beginBtn" type="button">Begin</button>
     <div id="timer" class="timer">15.0s</div>
     <p id="status" class="status" aria-live="polite">

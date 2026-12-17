@@ -4,10 +4,10 @@ Static frontend (`index.html` + `webauthn.js` + `app.js`) paired with a zero-dep
 
 ## Files
 
-- `webauthn.js` — Reusable WebAuthn helper (`WebAuthnHelper` for `getAssertion`, `createCredential`, base64url encoding/decoding, and option preparation) with no DOM or backend coupling.
-- `app.js` — UI actions, 15s countdown timer, 2-attempt **Begin** → **Retry** logic, live flow logging, and `/api/fido/begin` → `/api/fido/complete` orchestration.
-- `index.html` — Minimal page markup and styling.
-- `server.js` — Mock FIDO HTTP server.
+- `webauthn.js` — Reusable WebAuthn helper (`WebAuthnHelper` for `getAssertion`, `createCredential`, `parseAttestationObject` CBOR/AAGUID extraction, base64url encoding/decoding, and option preparation) with no DOM or backend coupling.
+- `app.js` — UI actions, 15s countdown timer, 2-attempt **Begin** → **Retry** logic, live flow & hardware AAGUID logging, and `/api/fido/begin` → `/api/fido/complete` orchestration.
+- `index.html` — Minimal page markup, mode selector (`register` vs `authenticate`), and styling.
+- `server.js` — Mock FIDO HTTP server that extracts and logs hardware `AAGUID` / `fmt` / `transports` / vendor-cert presence on `/api/fido/complete` even when marking mock validation as failed.
 
 ## Run Locally
 
