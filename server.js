@@ -8,6 +8,7 @@ const TIMEOUT_MS = 15000;
 const STATIC_FILES = {
   '/': { file: path.join(__dirname, 'index.html'), type: 'text/html; charset=utf-8' },
   '/index.html': { file: path.join(__dirname, 'index.html'), type: 'text/html; charset=utf-8' },
+  '/webauthn.js': { file: path.join(__dirname, 'webauthn.js'), type: 'application/javascript; charset=utf-8' },
   '/app.js': { file: path.join(__dirname, 'app.js'), type: 'application/javascript; charset=utf-8' },
 };
 

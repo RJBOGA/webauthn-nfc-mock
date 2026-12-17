@@ -27,28 +27,8 @@ function addLog(tag, message, level = 'info') {
   logList.scrollTop = logList.scrollHeight;
 }
 
-function fromBase64Url(base64url) {
-  const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function toBase64Url(buffer) {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 beginBtn.addEventListener('click', async () => {
-  if (!window.PublicKeyCredential || !navigator.credentials) {
+  if (!WebAuthnHelper.isSupported()) {
     const msg = 'WebAuthn is unavailable (requires HTTPS or localhost).';
     statusEl.textContent = msg;
     addLog('ERROR', msg, 'err');
@@ -112,40 +92,24 @@ beginBtn.addEventListener('click', async () => {
     }, 100);
 
     statusEl.textContent = 'Tap your NFC card now (waiting up to 15 seconds)...';
-    addLog('WEBAUTHN', "Calling navigator.credentials.get() with transports: ['nfc']");
+    addLog('WEBAUTHN', "Calling WebAuthnHelper.getAssertion() with transports: ['nfc']");
 
     let completePayload;
     try {
-      const credential = await navigator.credentials.get({
+      const assertion = await WebAuthnHelper.getAssertion(opts, {
         signal: controller.signal,
-        publicKey: {
-          challenge: fromBase64Url(opts.challenge),
-          rpId: opts.rpId,
-          timeout: timeoutMs,
-          userVerification: opts.userVerification || 'discouraged',
-          hints: opts.hints || ['security-key'],
-          allowCredentials: (opts.allowCredentials || []).map((cred) => ({
-            type: cred.type,
-            id: fromBase64Url(cred.id),
-            transports: cred.transports,
-          })),
-        },
       });
 
       const elapsedMs = Date.now() - startTime;
-      addLog('WEBAUTHN', `Credential returned in ${elapsedMs}ms (id=${credential.id})`, 'ok');
+      addLog('WEBAUTHN', `Credential returned in ${elapsedMs}ms (id=${assertion.id})`, 'ok');
 
       completePayload = {
         sessionId,
         status: 'success',
         elapsedMs,
-        credentialId: credential.id,
-        rawId: toBase64Url(credential.rawId),
-        response: {
-          clientDataJSON: toBase64Url(credential.response.clientDataJSON),
-          authenticatorData: toBase64Url(credential.response.authenticatorData),
-          signature: toBase64Url(credential.response.signature),
-        },
+        credentialId: assertion.id,
+        rawId: assertion.rawId,
+        response: assertion.response,
       };
     } catch (err) {
       const elapsedMs = Date.now() - startTime;

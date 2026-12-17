@@ -1,6 +1,13 @@
 # WebAuthn NFC Mock Flow
 
-Static frontend (`index.html` + `app.js`) paired with a zero-dependency Node.js mock FIDO server (`server.js`) to test mobile WebAuthn NFC prompts (`transports: ['nfc']`), a 15-second countdown timeout, and `/begin` → `/complete` logging.
+Static frontend (`index.html` + `webauthn.js` + `app.js`) paired with a zero-dependency Node.js mock FIDO server (`server.js`) to test mobile WebAuthn NFC prompts (`transports: ['nfc']`), a 15-second countdown timeout, and `/begin` → `/complete` logging.
+
+## Files
+
+- `webauthn.js` — Reusable WebAuthn helper (`WebAuthnHelper` for `getAssertion`, `createCredential`, base64url encoding/decoding, and option preparation) with no DOM or backend coupling.
+- `app.js` — UI actions, 15s countdown timer, live flow logging, and `/api/fido/begin` → `/api/fido/complete` orchestration.
+- `index.html` — Minimal page markup and styling.
+- `server.js` — Mock FIDO HTTP server.
 
 ## Run Locally
 
