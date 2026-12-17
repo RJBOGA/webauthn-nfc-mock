@@ -3,6 +3,8 @@ const flowModeEl = document.getElementById('flowMode');
 const timerEl = document.getElementById('timer');
 const statusEl = document.getElementById('status');
 const logList = document.getElementById('logList');
+const logsPanel = document.getElementById('logsPanel');
+const toggleLogsBtn = document.getElementById('toggleLogsBtn');
 const copyLogsBtn = document.getElementById('copyLogsBtn');
 
 let copyResetTimer = null;
@@ -238,6 +240,17 @@ function setCopyLabel(label) {
     copyLogsBtn.textContent = 'Copy';
   }, 1500);
 }
+
+toggleLogsBtn.addEventListener('click', () => {
+  const expanded = logList.hidden;
+  logList.hidden = !expanded;
+  logsPanel.classList.toggle('expanded', expanded);
+  toggleLogsBtn.setAttribute('aria-expanded', String(expanded));
+  toggleLogsBtn.textContent = expanded ? '▴ Hide' : '▾ Show';
+  if (expanded) {
+    logList.scrollTop = logList.scrollHeight;
+  }
+});
 
 copyLogsBtn.addEventListener('click', async () => {
   const text = Array.from(logList.querySelectorAll('li'), (li) => li.textContent).join('\n');

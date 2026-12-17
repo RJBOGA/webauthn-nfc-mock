@@ -101,8 +101,11 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 0.75rem;
+      margin-bottom: 0;
       gap: 0.5rem;
+    }
+    .logs.expanded .logs-header {
+      margin-bottom: 0.75rem;
     }
     .logs h2 {
       margin: 0;
@@ -111,7 +114,12 @@
       letter-spacing: 0.08em;
       color: #94a3b8;
     }
-    .copy-btn {
+    .logs-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .log-action-btn {
       padding: 0.35rem 0.75rem;
       font-size: 0.78rem;
       font-weight: 600;
@@ -120,7 +128,7 @@
       border: 1px solid #475569;
       border-radius: 0.45rem;
     }
-    .copy-btn:hover:not(:disabled) {
+    .log-action-btn:hover:not(:disabled) {
       background: #334155;
     }
     #logList {
@@ -173,12 +181,15 @@
     </p>
   </main>
 
-  <section class="logs" aria-label="Execution logs">
+  <section id="logsPanel" class="logs" aria-label="Execution logs">
     <div class="logs-header">
       <h2>Live Flow Logs</h2>
-      <button id="copyLogsBtn" type="button" class="copy-btn">Copy</button>
+      <div class="logs-actions">
+        <button id="toggleLogsBtn" type="button" class="log-action-btn" aria-expanded="false" aria-controls="logList">&#9662; Show</button>
+        <button id="copyLogsBtn" type="button" class="log-action-btn">Copy</button>
+      </div>
     </div>
-    <ul id="logList"></ul>
+    <ul id="logList" hidden></ul>
   </section>
 
   <script src="webauthn.js" defer></script>
