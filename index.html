@@ -97,12 +97,31 @@
       border-radius: 1rem;
       padding: 1rem 1.25rem;
     }
+    .logs-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.75rem;
+      gap: 0.5rem;
+    }
     .logs h2 {
-      margin: 0 0 0.75rem;
+      margin: 0;
       font-size: 0.85rem;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: #94a3b8;
+    }
+    .copy-btn {
+      padding: 0.35rem 0.75rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 0.45rem;
+    }
+    .copy-btn:hover:not(:disabled) {
+      background: #334155;
     }
     #logList {
       margin: 0;
@@ -155,7 +174,10 @@
   </main>
 
   <section class="logs" aria-label="Execution logs">
-    <h2>Live Flow Logs</h2>
+    <div class="logs-header">
+      <h2>Live Flow Logs</h2>
+      <button id="copyLogsBtn" type="button" class="copy-btn">Copy</button>
+    </div>
     <ul id="logList"></ul>
   </section>
 

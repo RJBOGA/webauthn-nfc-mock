@@ -3,6 +3,9 @@ const flowModeEl = document.getElementById('flowMode');
 const timerEl = document.getElementById('timer');
 const statusEl = document.getElementById('status');
 const logList = document.getElementById('logList');
+const copyLogsBtn = document.getElementById('copyLogsBtn');
+
+let copyResetTimer = null;
 
 const MAX_ATTEMPTS = 2;
 let currentAttempt = 0;
@@ -18,11 +21,11 @@ function addLog(tag, message, level = 'info') {
 
   const timeSpan = document.createElement('span');
   timeSpan.className = 'log-time';
-  timeSpan.textContent = `[${time}]`;
+  timeSpan.textContent = `[${time}] `;
 
   const tagSpan = document.createElement('span');
   tagSpan.className = `log-tag tag-${level}`;
-  tagSpan.textContent = `[${tag}]`;
+  tagSpan.textContent = `[${tag}] `;
 
   li.appendChild(timeSpan);
   li.appendChild(tagSpan);
@@ -225,5 +228,41 @@ beginBtn.addEventListener('click', async () => {
   } finally {
     beginBtn.disabled = false;
     flowModeEl.disabled = false;
+  }
+});
+
+function setCopyLabel(label) {
+  copyLogsBtn.textContent = label;
+  clearTimeout(copyResetTimer);
+  copyResetTimer = setTimeout(() => {
+    copyLogsBtn.textContent = 'Copy';
+  }, 1500);
+}
+
+copyLogsBtn.addEventListener('click', async () => {
+  const text = Array.from(logList.querySelectorAll('li'), (li) => li.textContent).join('\n');
+  if (!text) {
+    setCopyLabel('Empty');
+    return;
+  }
+
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      throw new Error('Clipboard API unavailable');
+    }
+    setCopyLabel('Copied!');
+  } catch (_) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    setCopyLabel(ok ? 'Copied!' : 'Failed');
   }
 });
