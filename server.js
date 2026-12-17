@@ -75,6 +75,13 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/fido/begin') {
+    let body = {};
+    try {
+      body = await readJsonBody(req);
+    } catch (_) {
+      body = {};
+    }
+    const attempt = Number(body.attempt) || 1;
     const sessionId = crypto.randomUUID();
     const challenge = toBase64Url(crypto.randomBytes(32));
     const mockCredentialId = toBase64Url(crypto.randomBytes(32));
@@ -83,6 +90,7 @@ const server = http.createServer(async (req, res) => {
 
     const sessionRecord = {
       sessionId,
+      attempt,
       challenge,
       rpId,
       createdAt: new Date().toISOString(),
@@ -91,10 +99,11 @@ const server = http.createServer(async (req, res) => {
     };
     sessions.set(sessionId, sessionRecord);
 
-    console.log(`[BEGIN] session=${sessionId} rpId=${rpId} challenge=${challenge}`);
+    console.log(`[BEGIN] attempt=${attempt} session=${sessionId} rpId=${rpId} challenge=${challenge}`);
 
     sendJson(res, 200, {
       sessionId,
+      attempt,
       timeoutMs: TIMEOUT_MS,
       publicKeyOptions: {
         challenge,
@@ -134,12 +143,13 @@ const server = http.createServer(async (req, res) => {
       session.clientOutcome = payload;
 
       console.log(
-        `[COMPLETE] session=${session.sessionId} status=${session.status} elapsedMs=${payload.elapsedMs ?? 'n/a'} error=${payload.errorName || 'none'}`
+        `[COMPLETE] attempt=${session.attempt} session=${session.sessionId} status=${session.status} elapsedMs=${payload.elapsedMs ?? 'n/a'} error=${payload.errorName || 'none'}`
       );
 
       sendJson(res, 200, {
         ok: session.status === 'success',
         sessionId: session.sessionId,
+        attempt: session.attempt,
         outcome: session.status,
         serverTimedOut: expired,
         elapsedMs: payload.elapsedMs ?? null,

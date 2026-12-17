@@ -3,6 +3,9 @@ const timerEl = document.getElementById('timer');
 const statusEl = document.getElementById('status');
 const logList = document.getElementById('logList');
 
+const MAX_ATTEMPTS = 2;
+let currentAttempt = 0;
+
 function addLog(tag, message, level = 'info') {
   const li = document.createElement('li');
   const time = new Date().toLocaleTimeString('en-US', {
@@ -35,12 +38,22 @@ beginBtn.addEventListener('click', async () => {
     return;
   }
 
+  // Clear logs only when starting a fresh 2-attempt session
+  if (currentAttempt === 0) {
+    logList.innerHTML = '';
+  }
+
+  currentAttempt += 1;
+  const attempt = currentAttempt;
+
   beginBtn.disabled = true;
-  logList.innerHTML = '';
   timerEl.classList.remove('warn');
   timerEl.textContent = '15.0s';
-  statusEl.textContent = 'Requesting challenge from mock backend...';
-  addLog('UI', 'Begin clicked -> sending POST /api/fido/begin');
+  statusEl.textContent = `Attempt ${attempt}/${MAX_ATTEMPTS}: Requesting challenge from mock backend...`;
+  addLog(
+    'UI',
+    `${attempt === 1 ? 'Begin' : 'Retry'} clicked (Attempt ${attempt}/${MAX_ATTEMPTS}) -> sending POST /api/fido/begin`
+  );
 
   let sessionId = null;
   let countdownInterval = null;
@@ -50,7 +63,7 @@ beginBtn.addEventListener('click', async () => {
     const beginRes = await fetch('/api/fido/begin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'authenticate' }),
+      body: JSON.stringify({ action: 'authenticate', attempt }),
     });
 
     if (!beginRes.ok) {
@@ -64,7 +77,7 @@ beginBtn.addEventListener('click', async () => {
 
     addLog(
       'BEGIN',
-      `sessionId=${sessionId} | rpId=${opts.rpId} | challenge=${opts.challenge}`,
+      `attempt=${attempt}/${MAX_ATTEMPTS} | sessionId=${sessionId} | rpId=${opts.rpId} | challenge=${opts.challenge}`,
       'ok'
     );
 
@@ -75,7 +88,7 @@ beginBtn.addEventListener('click', async () => {
     const controller = new AbortController();
     timeoutHandle = setTimeout(() => {
       timedOut = true;
-      addLog('TIMER', '15s timer expired -> aborting WebAuthn request', 'warn');
+      addLog('TIMER', `Attempt ${attempt}: 15s timer expired -> closing NFC reader`, 'warn');
       controller.abort();
     }, timeoutMs);
 
@@ -91,7 +104,7 @@ beginBtn.addEventListener('click', async () => {
       }
     }, 100);
 
-    statusEl.textContent = 'Tap your NFC card now (waiting up to 15 seconds)...';
+    statusEl.textContent = `Attempt ${attempt}/${MAX_ATTEMPTS}: Tap your NFC card now (15s)...`;
     addLog('WEBAUTHN', "Calling WebAuthnHelper.getAssertion() with transports: ['nfc']");
 
     let completePayload;
@@ -118,7 +131,7 @@ beginBtn.addEventListener('click', async () => {
 
       addLog(
         isTimeout ? 'TIMEOUT' : 'WEBAUTHN_ERR',
-        `${err.name}: ${err.message} (elapsed ${elapsedMs}ms)`,
+        `Attempt ${attempt}: ${err.name}: ${err.message} (elapsed ${elapsedMs}ms)`,
         isTimeout ? 'warn' : 'err'
       );
 
@@ -128,7 +141,7 @@ beginBtn.addEventListener('click', async () => {
         elapsedMs,
         errorName: isTimeout ? 'TimeoutError' : err.name,
         errorMessage: isTimeout
-          ? 'Customer did not complete NFC tap within 15 seconds.'
+          ? `Customer did not complete NFC tap within 15 seconds (attempt ${attempt}/${MAX_ATTEMPTS}).`
           : err.message,
       };
     } finally {
@@ -151,12 +164,34 @@ beginBtn.addEventListener('click', async () => {
       `Response (${completeRes.status}): ${JSON.stringify(completeData)}`,
       completeData.ok ? 'ok' : 'warn'
     );
-    statusEl.textContent = completeData.message || `Finished with outcome: ${completeData.outcome}`;
+
+    if (completeData.ok) {
+      currentAttempt = 0;
+      beginBtn.textContent = 'Begin';
+      statusEl.textContent = completeData.message;
+    } else if (attempt < MAX_ATTEMPTS) {
+      beginBtn.textContent = 'Retry';
+      statusEl.textContent = `Attempt ${attempt}/${MAX_ATTEMPTS} ${completeData.outcome}. Tap Retry for a second chance.`;
+      addLog('FLOW', 'First attempt ended -> button updated to Retry (1 chance remaining)', 'warn');
+    } else {
+      currentAttempt = 0;
+      beginBtn.textContent = 'Begin';
+      statusEl.textContent = 'All 2 attempts timed out/failed. Tap Begin to start a new session.';
+      addLog('FLOW', 'All 2 attempts used -> reset button back to Begin', 'err');
+    }
   } catch (err) {
     clearTimeout(timeoutHandle);
     clearInterval(countdownInterval);
-    statusEl.textContent = `Flow error: ${err.message}`;
     addLog('ERROR', err.message, 'err');
+
+    if (attempt < MAX_ATTEMPTS) {
+      beginBtn.textContent = 'Retry';
+      statusEl.textContent = `Attempt ${attempt}/${MAX_ATTEMPTS} failed (${err.message}). Tap Retry to try again.`;
+    } else {
+      currentAttempt = 0;
+      beginBtn.textContent = 'Begin';
+      statusEl.textContent = `Flow error on final attempt: ${err.message}. Tap Begin to restart.`;
+    }
   } finally {
     beginBtn.disabled = false;
   }

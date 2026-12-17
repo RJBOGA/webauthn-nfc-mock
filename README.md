@@ -5,7 +5,7 @@ Static frontend (`index.html` + `webauthn.js` + `app.js`) paired with a zero-dep
 ## Files
 
 - `webauthn.js` — Reusable WebAuthn helper (`WebAuthnHelper` for `getAssertion`, `createCredential`, base64url encoding/decoding, and option preparation) with no DOM or backend coupling.
-- `app.js` — UI actions, 15s countdown timer, live flow logging, and `/api/fido/begin` → `/api/fido/complete` orchestration.
+- `app.js` — UI actions, 15s countdown timer, 2-attempt **Begin** → **Retry** logic, live flow logging, and `/api/fido/begin` → `/api/fido/complete` orchestration.
 - `index.html` — Minimal page markup and styling.
 - `server.js` — Mock FIDO HTTP server.
 
